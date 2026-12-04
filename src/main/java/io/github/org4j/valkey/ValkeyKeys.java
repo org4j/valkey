@@ -13,9 +13,13 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.connection.ExpirationOptions;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 
 @Slf4j
 public class ValkeyKeys {
+
+  private static final RedisScript<String> TAKE =
+      RedisScript.of(ValkeyConstants.TAKE_LUA, String.class);
 
   private final StringRedisTemplate valkey;
   private final String service;
@@ -56,6 +60,23 @@ public class ValkeyKeys {
       return Optional.empty();
     }
     return Optional.of(expiresIn(kind, id).orElse(window));
+  }
+
+  /** Keeps a value for {@code ttl}, replacing any before it. */
+  public void put(String kind, String id, String value, Duration ttl) {
+    var name = key(kind, id);
+    var seconds = Duration.ofSeconds(seconds(ttl));
+    run(
+        () -> {
+          valkey.opsForValue().set(name, value, seconds);
+          return true;
+        });
+  }
+
+  /** The value, read and deleted in one step: of two takes at once, only one gets it. */
+  public Optional<String> take(String kind, String id) {
+    var name = key(kind, id);
+    return run(() -> Optional.ofNullable(valkey.execute(TAKE, List.of(name))));
   }
 
   public long count(String kind, String id) {

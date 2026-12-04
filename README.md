@@ -25,6 +25,8 @@ org4j:
 var key = keys.key("message", messageId); // the module's own value: valkey.opsForValue().set(key, …)
 keys.hit("code-sends", hashedNumber, 3, Duration.ofHours(1)) // empty: allowed; else Retry-After
     .ifPresent(wait -> { throw new GeneralException(MY_SEND_LIMIT).retryAfter(wait); });
+keys.put("ticket", hashedTicket, sessionId, Duration.ofSeconds(60)); // a one-time value
+keys.take("ticket", hashedTicket); // read and deleted in one step: empty when gone or taken
 keys.count("checks", ref); // an operator reads a counter
 keys.reset("checks", ref); // and clears it
 
@@ -44,7 +46,7 @@ locks.withLock("payout", payoutId, Duration.ofSeconds(30), () -> processPayout(p
 
 The library names no kind, id or limit: the module gives them. An id that is personal data (a phone
 number) is the module's to hash first. A kind is lower case words joined by `-`; a window is whole
-seconds; a lock ttl is whole milliseconds.
+seconds, and so is a value's ttl; a lock ttl is whole milliseconds.
 
 The commands are GET, SET, DEL, INCR, EXPIRE, TTL, EVAL and EVALSHA (for atomic lock release):
 `-@all +get +set +del +incr +expire +ttl +eval +evalsha +ping +info +hello +client|setinfo`. A count whose EXPIRE
@@ -79,4 +81,5 @@ Where Valkey is and how to sign in are Spring Boot's `spring.data.redis.*`.
   error defined in every language.
 - `./gradlew integrationTest`: a missing or unworkable service that stops
   startup; a real Valkey with an ACL user like heeyid-infra's: counts under the prefix, the window from the first count, a lost expiry healed,
-  a limit with its Retry-After and a reset, another prefix refused, and Valkey down.
+  a limit with its Retry-After and a reset, a value taken once and gone after its ttl, another
+  prefix refused, and Valkey down.
