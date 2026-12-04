@@ -127,6 +127,34 @@ class ValkeyKeysIT {
   }
 
   @Test
+  void aValueIsTakenOnceAndThenIsGone() {
+    app("customer-gw")
+        .run(
+            context -> {
+              var keys = context.getBean(ValkeyKeys.class);
+              keys.put("ticket", "t1", "session-1", Duration.ofMinutes(1));
+              assertThat(admin.keys("*")).containsExactly("customer-gw:ticket:t1");
+              assertThat(keys.expiresIn("ticket", "t1")).isPresent();
+
+              assertThat(keys.take("ticket", "t1")).hasValue("session-1");
+              assertThat(keys.take("ticket", "t1")).isEmpty();
+              assertThat(keys.take("ticket", "never")).isEmpty();
+            });
+  }
+
+  @Test
+  void aValueIsGoneAfterItsTtl() throws Exception {
+    app("customer-gw")
+        .run(
+            context -> {
+              var keys = context.getBean(ValkeyKeys.class);
+              keys.put("ticket", "t1", "session-1", Duration.ofSeconds(1));
+              Thread.sleep(1500);
+              assertThat(keys.take("ticket", "t1")).isEmpty();
+            });
+  }
+
+  @Test
   void aCounterThatLostItsExpiryGetsItOnTheNextCount() {
     admin.opsForValue().set("customer-gw:sends:n1", "3");
     app("customer-gw")
