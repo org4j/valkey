@@ -3,8 +3,9 @@ package io.github.org4j.valkey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,10 +83,11 @@ class ValkeyKeysIT {
   @BeforeEach
   void emptyValkey() {
     if (admin == null) {
-      var config = new RedisStandaloneConfiguration(VALKEY.getHost(), VALKEY.getMappedPort(6379));
+      RedisStandaloneConfiguration config =
+          new RedisStandaloneConfiguration(VALKEY.getHost(), VALKEY.getMappedPort(6379));
       config.setUsername("it-admin");
       config.setPassword("admin-it");
-      var factory = new LettuceConnectionFactory(config);
+      LettuceConnectionFactory factory = new LettuceConnectionFactory(config);
       factory.afterPropertiesSet();
       factory.start();
       admin = new StringRedisTemplate(factory);
@@ -98,7 +100,7 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
               assertThat(keys.increment("sends", "n1", Duration.ofMinutes(10))).isEqualTo(1);
               assertThat(keys.increment("sends", "n1", Duration.ofMinutes(10))).isEqualTo(2);
               assertThat(keys.count("sends", "n1")).isEqualTo(2);
@@ -117,7 +119,7 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
               keys.increment("sends", "n1", Duration.ofSeconds(1));
               keys.increment("sends", "n1", Duration.ofHours(1));
               Thread.sleep(1500);
@@ -131,7 +133,7 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
               keys.put("ticket", "t1", "session-1", Duration.ofMinutes(1));
               assertThat(admin.keys("*")).containsExactly("customer-gw:ticket:t1");
               assertThat(keys.expiresIn("ticket", "t1")).isPresent();
@@ -147,7 +149,7 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
               keys.put("ticket", "t1", "session-1", Duration.ofSeconds(1));
               Thread.sleep(1500);
               assertThat(keys.take("ticket", "t1")).isEmpty();
@@ -160,7 +162,7 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
               assertThat(keys.expiresIn("sends", "n1")).isEmpty();
               assertThat(keys.increment("sends", "n1", Duration.ofMinutes(5))).isEqualTo(4);
               assertThat(keys.expiresIn("sends", "n1")).isPresent();
@@ -172,8 +174,8 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var keys = context.getBean(ValkeyKeys.class);
-              var window = Duration.ofMinutes(15);
+              ValkeyKeys keys = context.getBean(ValkeyKeys.class);
+              Duration window = Duration.ofMinutes(15);
               assertThat(keys.hit("checks", "c1", 2, window)).isEmpty();
               assertThat(keys.hit("checks", "c1", 2, window)).isEmpty();
               assertThat(keys.hit("checks", "c1", 2, window))
@@ -221,12 +223,12 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var token = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              Optional<String> token = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(token).isPresent();
               assertThat(admin.opsForValue().get("customer-gw:payout:p1")).isEqualTo(token.get());
 
-              var released = locks.unlock("payout", "p1", token.get());
+              boolean released = locks.unlock("payout", "p1", token.get());
               assertThat(released).isTrue();
               assertThat(admin.keys("*")).isEmpty();
             });
@@ -237,15 +239,15 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var first = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              Optional<String> first = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(first).isPresent();
 
-              var second = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              Optional<String> second = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(second).isEmpty();
 
               locks.unlock("payout", "p1", first.get());
-              var third = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              Optional<String> third = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(third).isPresent();
               locks.unlock("payout", "p1", third.get());
             });
@@ -256,11 +258,11 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var token = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              Optional<String> token = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(token).isPresent();
 
-              var released = locks.unlock("payout", "p1", "wrong-token");
+              boolean released = locks.unlock("payout", "p1", "wrong-token");
               assertThat(released).isFalse();
               assertThat(admin.opsForValue().get("customer-gw:payout:p1")).isEqualTo(token.get());
 
@@ -274,13 +276,13 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var token = locks.tryLock("payout", "p1", Duration.ofMillis(500));
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              Optional<String> token = locks.tryLock("payout", "p1", Duration.ofMillis(500));
               assertThat(token).isPresent();
 
               Thread.sleep(700);
 
-              var next = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              Optional<String> next = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(next).isPresent();
               locks.unlock("payout", "p1", next.get());
             });
@@ -291,9 +293,9 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var executed = new AtomicBoolean(false);
-              var result =
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              AtomicBoolean executed = new AtomicBoolean(false);
+              String result =
                   locks.withLock(
                       "payout",
                       "p1",
@@ -314,8 +316,8 @@ class ValkeyKeysIT {
     app("customer-gw")
         .run(
             context -> {
-              var locks = context.getBean(ValkeyLocks.class);
-              var held = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
+              ValkeyLocks locks = context.getBean(ValkeyLocks.class);
+              Optional<String> held = locks.tryLock("payout", "p1", Duration.ofMinutes(1));
               assertThat(held).isPresent();
 
               assertThatThrownBy(
