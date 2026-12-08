@@ -1,6 +1,6 @@
 package io.github.org4j.valkey;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -37,14 +37,14 @@ public class ValkeyKeys {
   }
 
   public long increment(String kind, String id, Duration window) {
-    var seconds = seconds(window);
-    var name = key(kind, id).getBytes(StandardCharsets.UTF_8);
+    long seconds = seconds(window);
+    byte[] name = key(kind, id).getBytes(StandardCharsets.UTF_8);
     return run(
         () ->
             valkey.execute(
                 (RedisCallback<Long>)
                     connection -> {
-                      var count = connection.stringCommands().incr(name);
+                      Long count = connection.stringCommands().incr(name);
                       connection
                           .keyCommands()
                           .expire(name, seconds, ExpirationOptions.Condition.NX);
@@ -64,8 +64,8 @@ public class ValkeyKeys {
 
   /** Keeps a value for {@code ttl}, replacing any before it. */
   public void put(String kind, String id, String value, Duration ttl) {
-    var name = key(kind, id);
-    var seconds = Duration.ofSeconds(seconds(ttl));
+    String name = key(kind, id);
+    Duration seconds = Duration.ofSeconds(seconds(ttl));
     run(
         () -> {
           valkey.opsForValue().set(name, value, seconds);
@@ -75,24 +75,24 @@ public class ValkeyKeys {
 
   /** The value, read and deleted in one step: of two takes at once, only one gets it. */
   public Optional<String> take(String kind, String id) {
-    var name = key(kind, id);
+    String name = key(kind, id);
     return run(() -> Optional.ofNullable(valkey.execute(TAKE, List.of(name))));
   }
 
   public long count(String kind, String id) {
-    var name = key(kind, id);
-    var value = run(() -> Optional.ofNullable(valkey.opsForValue().get(name)));
+    String name = key(kind, id);
+    Optional<String> value = run(() -> Optional.ofNullable(valkey.opsForValue().get(name)));
     return value.map(Long::parseLong).orElse(0L);
   }
 
   public Optional<Duration> expiresIn(String kind, String id) {
-    var name = key(kind, id);
-    var seconds = run(() -> valkey.getExpire(name));
+    String name = key(kind, id);
+    Long seconds = run(() -> valkey.getExpire(name));
     return seconds < 0 ? Optional.empty() : Optional.of(Duration.ofSeconds(Math.max(1, seconds)));
   }
 
   public void reset(String kind, String id) {
-    var name = key(kind, id);
+    String name = key(kind, id);
     run(() -> valkey.delete(name));
   }
 

@@ -10,14 +10,15 @@ class ValkeyScriptTest {
 
   @Test
   void createsScriptFromString() {
-    var script = ValkeyScript.of("return redis.call('ping')", String.class);
+    ValkeyScript<String> script = ValkeyScript.of("return redis.call('ping')", String.class);
     assertThat(script.target()).isNotNull();
     assertThat(script.target().getResultType()).isEqualTo(String.class);
   }
 
   @Test
   void createsScriptFromResource() {
-    var script = ValkeyScript.of(new ByteArrayResource("return 1".getBytes()), Long.class);
+    ValkeyScript<Long> script =
+        ValkeyScript.of(new ByteArrayResource("return 1".getBytes()), Long.class);
     assertThat(script.target()).isNotNull();
     assertThat(script.target().getResultType()).isEqualTo(Long.class);
   }
@@ -25,7 +26,7 @@ class ValkeyScriptTest {
   @Test
   @SuppressWarnings("unchecked")
   void createsScriptFromClassPath() {
-    var script =
+    ValkeyScript<List<String>> script =
         ValkeyScript.ofClassPath(
             "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports",
             (Class<List<String>>) (Class<?>) List.class);

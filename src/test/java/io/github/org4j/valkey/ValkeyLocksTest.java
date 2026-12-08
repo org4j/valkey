@@ -9,9 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +49,7 @@ class ValkeyLocksTest {
     when(ops.setIfAbsent(eq("payment-svc:payout:p1"), any(), eq(Duration.ofSeconds(10))))
         .thenReturn(true);
 
-    var token = locks.tryLock("payout", "p1", Duration.ofSeconds(10));
+    Optional<String> token = locks.tryLock("payout", "p1", Duration.ofSeconds(10));
 
     assertThat(token).isPresent().hasValueSatisfying(t -> assertThat(t).isNotBlank());
   }
@@ -58,7 +59,7 @@ class ValkeyLocksTest {
     when(ops.setIfAbsent(eq("payment-svc:payout:p1"), any(), eq(Duration.ofSeconds(10))))
         .thenReturn(false);
 
-    var token = locks.tryLock("payout", "p1", Duration.ofSeconds(10));
+    Optional<String> token = locks.tryLock("payout", "p1", Duration.ofSeconds(10));
 
     assertThat(token).isEmpty();
   }
@@ -68,7 +69,7 @@ class ValkeyLocksTest {
     when(redis.execute(any(), eq(List.of("payment-svc:payout:p1")), eq("token-123")))
         .thenReturn(1L);
 
-    var released = locks.unlock("payout", "p1", "token-123");
+    boolean released = locks.unlock("payout", "p1", "token-123");
 
     assertThat(released).isTrue();
   }
@@ -78,7 +79,7 @@ class ValkeyLocksTest {
     when(redis.execute(any(), eq(List.of("payment-svc:payout:p1")), eq("token-123")))
         .thenReturn(0L);
 
-    var released = locks.unlock("payout", "p1", "token-123");
+    boolean released = locks.unlock("payout", "p1", "token-123");
 
     assertThat(released).isFalse();
   }
@@ -104,8 +105,8 @@ class ValkeyLocksTest {
         .thenReturn(true);
     when(redis.execute(any(), eq(List.of("payment-svc:payout:p1")), any())).thenReturn(1L);
 
-    var executed = new AtomicBoolean(false);
-    var result =
+    AtomicBoolean executed = new AtomicBoolean(false);
+    String result =
         locks.withLock(
             "payout",
             "p1",
@@ -126,7 +127,7 @@ class ValkeyLocksTest {
         .thenReturn(true);
     when(redis.execute(any(), eq(List.of("payment-svc:payout:p1")), any())).thenReturn(1L);
 
-    var executed = new AtomicBoolean(false);
+    AtomicBoolean executed = new AtomicBoolean(false);
     locks.withLock("payout", "p1", Duration.ofSeconds(5), () -> executed.set(true));
 
     assertThat(executed).isTrue();

@@ -1,6 +1,6 @@
 package io.github.org4j.valkey;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -31,14 +31,14 @@ public class ValkeyLocks {
 
   public Optional<String> tryLock(String kind, String id, Duration ttl) {
     validateTtl(ttl);
-    var key = keys.key(kind, id);
-    var token = UUID.randomUUID().toString();
-    var acquired = run(() -> valkey.opsForValue().setIfAbsent(key, token, ttl));
+    String key = keys.key(kind, id);
+    String token = UUID.randomUUID().toString();
+    Boolean acquired = run(() -> valkey.opsForValue().setIfAbsent(key, token, ttl));
     return Boolean.TRUE.equals(acquired) ? Optional.of(token) : Optional.empty();
   }
 
   public Lock acquire(String kind, String id, Duration ttl) {
-    var token =
+    String token =
         tryLock(kind, id, ttl)
             .orElseThrow(() -> new GeneralException(ValkeyExceptionStatus.VALKEY_LOCK_HELD));
     return new Lock(this, kind, id, token);
@@ -48,20 +48,20 @@ public class ValkeyLocks {
     if (token == null || token.isBlank()) {
       throw invalid();
     }
-    var key = keys.key(kind, id);
-    var result = keys.execute(UNLOCK_SCRIPT, List.of(key), token);
+    String key = keys.key(kind, id);
+    Long result = keys.execute(UNLOCK_SCRIPT, List.of(key), token);
     return Long.valueOf(1L).equals(result);
   }
 
   public <T> T withLock(String kind, String id, Duration ttl, Supplier<T> action) {
-    try (var lock = acquire(kind, id, ttl)) {
+    try (ValkeyLocks.Lock lock = acquire(kind, id, ttl)) {
       log.trace("Acquired lock {} for {}/{}", lock.token(), kind, id);
       return action.get();
     }
   }
 
   public void withLock(String kind, String id, Duration ttl, Runnable action) {
-    try (var lock = acquire(kind, id, ttl)) {
+    try (ValkeyLocks.Lock lock = acquire(kind, id, ttl)) {
       log.trace("Acquired lock {} for {}/{}", lock.token(), kind, id);
       action.run();
     }
